@@ -3,8 +3,19 @@ const WSTM_API = "https://api.worldstvmobile.com/";
 
 const CURATED = [
   { id: "canal5-mx", ref: "tvlibre:https://tvlibre.st/en-vivo/canal5-mx/", title: "Canal 5 México", kind: "live" },
-  { id: "hbo-us", ref: "freetv:https://freetv.studio/es/channel/HBO.us", title: "HBO", kind: "live" },
-  { id: "bitme-latam", ref: "iptvweb:https://iptv-web.app/MX/bitMeLatinAmerica.mx/", title: "bitMe Latin America", kind: "live" },
+];
+
+// Channels verified to actually serve HLS (probed 2026-12-06): World TV MX ids.
+const VERIFIED_WSTM = new Set(("8NTV.mx,ADN40.mx,AMXNoticias.mx,AlcanceTV.mx,AntenaTV.mx,AzCorazon.mx,Azteca7.mx,AztecaUno.mx,B15Fresnillo.mx,B15Zacatecas.mx,Bandamax.mx,CBTVMichoacan.mx,Canal10Durango.mx,Canal22Nacional.mx,Canal26.mx,Canal33Tijuana.mx,Canal44.mx,Canal5TVCozumel.mx,CanalOnce.mx,CanalParlamentodelCongresodeJalisco.mx,CanaldelCongreso451.mx,CineLatino.mx,ClaroCinema.mx,ClaroSports.mx,ConectaTV.mx,CreaLaTV.mx,DePeliculaLatinAmerica.mx,DePeliculaPlus.mx,DiscoveryHomeHealthLatinAmerica.mx,DistritoComedia.mx,EclipseTV.mx,ElChavoTV.mx,ExpresaTV.mx,FOXCentral.mx,GikTVMX.mx,Golden.mx,GoldenPlus.mx,IERTBCSCanal82.mx,ILCECanal15SummaSaberes.mx,ITVDeportes.mx,IcrtvColima.mx,ImagenTV.mx,JaliscoTV.mx,JusticiaTV.mx,LasEstrellas.mx,LoboTV.mx,MC.mx,MVSTV.mx,MexiquenseTV.mx,MilenioTelevision.mx,MonteMaria.mx,MultiPremier.mx,MultimediosBajio.mx,MultimediosCDMX.mx,MultimediosCiudadJuarez.mx,MultimediosGuadalajara.mx,MultimediosLaguna.mx,MultimediosMonterrey.mx,MultimediosPuebla.mx,MultimediosSaltillo.mx,MyTimeMovieNetwork.mx,NationalGeographic.mx,NayaritComunica.mx,NueveTV.mx,PSN.mx,PSNCanal452.mx,Panico.mx,PopcornCentral.mx,PresumiendoMexico.mx,RCGTV.mx,RTQQueretaro.mx,SICOMTelevision.mx,SIPSETV81.mx,SIPSETVCUN81.mx,SistemaMichoacanodeTV.mx,TRCTV.mx,TVBUAP.mx,TVCuatro42.mx,TVLobo.mx,TVMarLaPaz.mx,TVMarLosCabos.mx,TVMarPuertoVallarta.mx,TVMigrante.mx,TVPCuliacan.mx,TVPLosMochis.mx,TVPMazatlan.mx,TVPObregon.mx,TVUG.mx,TeleFormula.mx,TeleYucatan.mx,Telemax.mx,TeleplaySureste.mx,Teleritmo.mx,TlnovelasLatinAmerica.mx,TuristikTV.mx,UAATV.mx,UMTV.mx,UltraTVPuebla.mx,UnivisionLatinAmerica.mx,VBMediaTV.mx,VisionTelevision.mx,WeatherSpy.mx,XHBZCTDT.mx,XHFGLTDT.mx,XHGVTDT.mx,XHIJTDT.mx,XHTTGTDT.mx,XHUNESTDT.mx,XHZHZTDT.mx,ZAZ.mx,bitMe.mx,bitMeLatinAmerica.mx").split(","));
+
+const VERIFIED_IPTVWEB = new Set("AztecaDeportesNetwork.mx,AztecaInternacional.mx,LasEstrellasLatinAmerica.mx,MariaVision.mx,TeleHit.mx".split(","));
+
+const EXTRA_WSTM = [
+  { id: "Cinemax.cz", name: "Cinemax" },
+  { id: "Cinemax2.cz", name: "Cinemax 2" },
+  { id: "CinemaxClassics.us", name: "Cinemax Classics" },
+  { id: "CinemaxHits.us", name: "Cinemax Hits" },
+  { id: "CinemaxLatinAmerica.us", name: "Cinemax Latin America" },
 ];
 
 async function fetchText(url, referer) {
@@ -67,7 +78,7 @@ async function wstmByCountry(country) {
   return list.map(wstmItem).filter(Boolean);
 }
 
-async function iptvwebMxItems() {
+async function iptvwebMxItems(slugSet) {
   const html = await fetchText("https://iptv-web.app/MX/");
   const items = [];
   const seen = new Set();
@@ -77,8 +88,10 @@ async function iptvwebMxItems() {
     const path = m[1];
     if (seen.has(path)) continue;
     seen.add(path);
+    const slug = path.replace(/^\/MX\//, "").replace(/\/$/, "");
+    if (slugSet && !slugSet.has(slug)) continue;
     const inner = m[2] || "";
-    const name = cleanText(inner.replace(/<span[^>]*aria-hidden="true"[\s\S]*?<\/span>/g, " "));
+    const name = cleanText(inner.replace(/<span[^>]*aria-hidden="true"[\s\S]*?<\/span>/g, " ")).replace(/\s+\d+$/, "");
     const img = inner.match(/<img[^>]+src="([^"]+)"/);
     if (!name) continue;
     const item = {
@@ -93,17 +106,34 @@ async function iptvwebMxItems() {
   return items;
 }
 
+async function buildVerifiedItems() {
+  const items = [...CURATED];
+  for (const ex of EXTRA_WSTM) {
+    items.push({ id: "wstm-" + ex.id.replace(/[^A-Za-z0-9._-]+/g, "-"), ref: "wstm:" + ex.id, title: ex.name, kind: "live" });
+  }
+  try {
+    const mx = await fetchJson(WSTM_API + "channelsbycountry?country=MX");
+    const list = Array.isArray(mx) ? mx : [];
+    for (const ch of list) {
+      if (!ch || !VERIFIED_WSTM.has(ch.id)) continue;
+      const item = wstmItem(ch);
+      if (item) items.push(item);
+    }
+  } catch (e) {}
+  try {
+    const web = await iptvwebMxItems(VERIFIED_IPTVWEB);
+    for (const it of web) items.push(it);
+  } catch (e) {}
+  return items;
+}
+
 export async function home() {
-  const rows = [{ id: "destacados", title: "Premium y destacados", items: CURATED }];
-  try {
-    const mx = await wstmByCountry("MX");
-    if (mx.length) rows.push({ id: "mx", title: "México", ref: "wstm-country:MX", items: mx.slice(0, 80) });
-  } catch (e) {}
-  try {
-    const web = await iptvwebMxItems();
-    if (web.length) rows.push({ id: "iptvweb-mx", title: "México (IPTV Web)", items: web });
-  } catch (e) {}
-  return rows;
+  const items = await buildVerifiedItems();
+  return [{ id: "que-sirven", title: "Canales que sí reproducen", ref: "verified", items: items.slice(0, 60) }];
+}
+
+export async function browse() {
+  return { items: await buildVerifiedItems() };
 }
 
 export async function search(query) {
@@ -180,12 +210,28 @@ async function resolveFreetv(pageUrl) {
   return { url: m[1], mime: "application/vnd.apple.mpegurl", headers: { "User-Agent": UA }, label: "En vivo" };
 }
 
+async function resolveGeneric(pageUrl) {
+  const html = await fetchText(pageUrl);
+  let url = findM3u8(html);
+  if (!url) {
+    const ifr = html.match(/<iframe[^>]+src="([^"]+)"/i);
+    if (ifr) {
+      const ehtml = await fetchText(ifr[1], pageUrl);
+      url = findM3u8(ehtml);
+    }
+  }
+  if (!url) throw kino.error("unavailable", "sin stream encontrado");
+  return { url, mime: "application/vnd.apple.mpegurl", headers: { "User-Agent": UA }, label: "En vivo" };
+}
+
 export async function resolve(ref) {
   const r = String(ref || "");
   if (r.startsWith("wstm:")) return await resolveWstm(r.slice(5));
   if (r.startsWith("tvlibre:")) return await resolveTvlibre(r.slice(8));
   if (r.startsWith("iptvweb:")) return await resolveIptvweb(r.slice(8));
   if (r.startsWith("freetv:")) return await resolveFreetv(r.slice(7));
+  if (r.startsWith("livetv:")) return await resolveGeneric(r.slice(7));
+  if (r.startsWith("generic:")) return await resolveGeneric(r.slice(8));
   const html = await fetchText(r);
   const url = findM3u8(html);
   if (!url) throw kino.error("unavailable", "sin stream encontrado");
