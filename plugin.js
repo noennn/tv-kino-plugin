@@ -132,8 +132,12 @@ export async function home() {
   return [{ id: "que-sirven", title: "Canales que sí reproducen", ref: "verified", items: items.slice(0, 60) }];
 }
 
-export async function browse() {
-  return { items: await buildVerifiedItems() };
+export async function browse(ref, cursor) {
+  const all = await buildVerifiedItems();
+  const start = Math.max(0, parseInt(cursor || "0", 10) || 0);
+  const items = all.slice(start, start + 100);
+  const next = start + 100 < all.length ? String(start + 100) : null;
+  return { items, next };
 }
 
 export async function search(query) {
