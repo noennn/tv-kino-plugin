@@ -1,0 +1,29 @@
+{
+  "id": "tv-en-vivo",
+  "name": "TV en Vivo",
+  "version": "1.0.0",
+  "apiVersion": 14,
+  "entry": "plugin.js",
+  "description": "Canales de TV en vivo de México y premium (Canal 5, HBO, bitMe) desde World TV Mobile, IPTV Web, TV Libre y FreeTV",
+  "author": "community",
+  "homepage": "https://worldstvmobile.com/country/MX",
+  "hosts": [
+    "api.worldstvmobile.com",
+    "worldstvmobile.com",
+    "iptv-web.app",
+    "tvlibre.st",
+    "streamtp99a.sbs",
+    "bolaloca.my",
+    "la18hd.su",
+    "freetv.studio",
+    "i.imgur.com",
+    "upload.wikimedia.org"
+  ],
+  "capabilities": [
+    "search",
+    "home",
+    "resolve"
+  ],
+  "streamHosts": "any",
+  "color": "#00B4FF"
+}
