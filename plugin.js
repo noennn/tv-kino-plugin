@@ -10,6 +10,20 @@ const VERIFIED_WSTM = new Set(("8NTV.mx,ADN40.mx,AMXNoticias.mx,AlcanceTV.mx,Ant
 
 const VERIFIED_IPTVWEB = new Set("AztecaDeportesNetwork.mx,AztecaInternacional.mx,LasEstrellasLatinAmerica.mx,MariaVision.mx,TeleHit.mx".split(","));
 
+// Premium linear channels verified 2026-12-06 (no 24/7 loop feeds).
+const PREMIUM_WSTM = [
+  { id: "WarnerChannel.us", name: "Warner Channel" },
+  { id: "StarChannel.cl", name: "Star Channel" },
+  { id: "StarChannel.gr", name: "Star Channel International" },
+  { id: "AXNLatinAmerica.us", name: "AXN Latin America" },
+  { id: "AMCSeriesLatinAmerica.us", name: "AMC Series Latin America" },
+  { id: "Cinemax.us", name: "Cinemax" },
+  { id: "CinemaxLatinAmerica.us", name: "Cinemax Latin America" },
+  { id: "ParamountNetwork.us", name: "Paramount Network" },
+  { id: "StudioUniversalLatinAmerica.us", name: "Studio Universal Latin America" },
+  { id: "UniversalTVLatinAmerica.us", name: "Universal TV Latin America" },
+];
+
 const EXTRA_WSTM = [
   { id: "Cinemax.cz", name: "Cinemax" },
   { id: "Cinemax2.cz", name: "Cinemax 2" },
@@ -106,10 +120,20 @@ async function iptvwebMxItems(slugSet) {
   return items;
 }
 
+function wstmRefItem(id, name) {
+  return { id: "wstm-" + String(id).replace(/[^A-Za-z0-9._-]+/g, "-"), ref: "wstm:" + id, title: name, kind: "live" };
+}
+
 async function buildVerifiedItems() {
   const items = [...CURATED];
+  const seenRefs = new Set(items.map((x) => x.ref));
+  for (const ex of PREMIUM_WSTM) {
+    const it = wstmRefItem(ex.id, ex.name);
+    if (!seenRefs.has(it.ref)) { items.push(it); seenRefs.add(it.ref); }
+  }
   for (const ex of EXTRA_WSTM) {
-    items.push({ id: "wstm-" + ex.id.replace(/[^A-Za-z0-9._-]+/g, "-"), ref: "wstm:" + ex.id, title: ex.name, kind: "live" });
+    const it = wstmRefItem(ex.id, ex.name);
+    if (!seenRefs.has(it.ref)) { items.push(it); seenRefs.add(it.ref); }
   }
   try {
     const mx = await fetchJson(WSTM_API + "channelsbycountry?country=MX");
@@ -130,6 +154,41 @@ async function buildVerifiedItems() {
 export async function home() {
   const items = await buildVerifiedItems();
   return [{ id: "que-sirven", title: "Canales que sí reproducen", ref: "verified", items: items.slice(0, 60) }];
+}
+
+function toLiveItem(item, i) {
+  const slug = String(item.title || "canal").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
+  return { id: "ch" + i + "-" + (slug || "canal"), title: item.title, ref: item.ref };
+}
+
+export async function liveCategories() {
+  return [
+    { id: "verified", title: "Canales que sí reproducen" },
+    { id: "premium", title: "Premium" },
+  ];
+}
+
+export async function liveChannels(arg) {
+  const categoryId = (arg && arg.categoryId) || "verified";
+  const cursor = (arg && arg.cursor) || "0";
+  let all;
+  if (categoryId === "premium") {
+    all = PREMIUM_WSTM.map((ex) => wstmRefItem(ex.id, ex.name));
+  } else {
+    all = await buildVerifiedItems();
+  }
+  const start = Math.max(0, parseInt(cursor || "0", 10) || 0);
+  const page = all.slice(start, start + 60);
+  return {
+    items: page.map((it, i) => toLiveItem(it, start + i)),
+    next: start + 60 < all.length ? String(start + 60) : null,
+  };
+}
+
+export async function liveSearch(q) {
+  const term = q ? String(q).trim() : "";
+  const found = await search({ q: term });
+  return { items: (found || []).slice(0, 60).map((it, i) => toLiveItem(it, i)), next: null };
 }
 
 export async function browse(ref, cursor) {
