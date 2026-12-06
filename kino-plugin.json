@@ -1,7 +1,7 @@
 {
   "id": "tv-en-vivo",
   "name": "TV en Vivo",
-  "version": "1.0.3",
+  "version": "1.0.4",
   "apiVersion": 14,
   "entry": "plugin.js",
   "description": "Canales de TV en vivo de México y premium (Canal 5, HBO, bitMe) desde World TV Mobile, IPTV Web, TV Libre y FreeTV",

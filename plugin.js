@@ -12,16 +12,26 @@ const VERIFIED_IPTVWEB = new Set("AztecaDeportesNetwork.mx,AztecaInternacional.m
 
 // Premium linear channels verified 2026-12-06 (no 24/7 loop feeds).
 const PREMIUM_WSTM = [
+  { id: "HBOLatinAmerica.us", name: "HBO Latin America" },
+  { id: "HBO2LatinAmerica.us", name: "HBO 2 Latin America" },
+  { id: "HBOFamilyLatinAmerica.us", name: "HBO Family Latin America" },
   { id: "WarnerChannel.us", name: "Warner Channel" },
-  { id: "StarChannel.cl", name: "Star Channel" },
+  { id: "StarChannel.cl", name: "Star Channel", es: true },
   { id: "StarChannel.gr", name: "Star Channel International" },
   { id: "AXNLatinAmerica.us", name: "AXN Latin America" },
   { id: "AMCSeriesLatinAmerica.us", name: "AMC Series Latin America" },
   { id: "Cinemax.us", name: "Cinemax" },
-  { id: "CinemaxLatinAmerica.us", name: "Cinemax Latin America" },
+  { id: "CinemaxLatinAmerica.us", name: "Cinemax Latin America", es: true },
+  { id: "ComedyCentralLatinAmerica.us", name: "Comedy Central Latin America", es: true },
+  { id: "SonyChannel.ar", name: "Sony Channel", es: true },
   { id: "ParamountNetwork.us", name: "Paramount Network" },
-  { id: "StudioUniversalLatinAmerica.us", name: "Studio Universal Latin America" },
+  { id: "StudioUniversalLatinAmerica.us", name: "Studio Universal Latin America", es: true },
   { id: "UniversalTVLatinAmerica.us", name: "Universal TV Latin America" },
+  { id: "Starz.us", name: "Starz" },
+  { id: "StarzComedy.us", name: "Starz Comedy" },
+  { id: "StarzKidsFamily.us", name: "Starz Kids & Family" },
+  { id: "DiscoveryChannelLatinAmerica.us", name: "Discovery Channel Latin America" },
+  { id: "InvestigationDiscoveryLatinAmerica.us", name: "Investigation Discovery Latin America" },
 ];
 
 const EXTRA_WSTM = [
@@ -120,15 +130,15 @@ async function iptvwebMxItems(slugSet) {
   return items;
 }
 
-function wstmRefItem(id, name) {
-  return { id: "wstm-" + String(id).replace(/[^A-Za-z0-9._-]+/g, "-"), ref: "wstm:" + id, title: name, kind: "live" };
+function wstmRefItem(id, name, es) {
+  return { id: "wstm-" + String(id).replace(/[^A-Za-z0-9._-]+/g, "-"), ref: "wstm:" + id, title: es ? name + " · Español" : name, kind: "live" };
 }
 
 async function buildVerifiedItems() {
   const items = [...CURATED];
   const seenRefs = new Set(items.map((x) => x.ref));
   for (const ex of PREMIUM_WSTM) {
-    const it = wstmRefItem(ex.id, ex.name);
+    const it = wstmRefItem(ex.id, ex.name, ex.es);
     if (!seenRefs.has(it.ref)) { items.push(it); seenRefs.add(it.ref); }
   }
   for (const ex of EXTRA_WSTM) {
@@ -173,7 +183,7 @@ export async function liveChannels(arg) {
   const cursor = (arg && arg.cursor) || "0";
   let all;
   if (categoryId === "premium") {
-    all = PREMIUM_WSTM.map((ex) => wstmRefItem(ex.id, ex.name));
+    all = PREMIUM_WSTM.map((ex) => wstmRefItem(ex.id, ex.name, ex.es));
   } else {
     all = await buildVerifiedItems();
   }
