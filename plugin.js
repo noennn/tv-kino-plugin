@@ -2,6 +2,7 @@ const UA = "Mozilla/5.0 (X11; Linux x86_64; rv:154.0) Gecko/20100101 Firefox/154
 const WSTM_API = "https://api.worldstvmobile.com/";
 
 const CURATED = [
+  { id: "las-estrellas", ref: "wstm:LasEstrellas.mx", title: "Las Estrellas", kind: "live" },
   { id: "canal5-mx", ref: "tvlibre:https://tvlibre.st/en-vivo/canal5-mx/", title: "Canal 5 México", kind: "live" },
 ];
 
@@ -10,41 +11,21 @@ const VERIFIED_WSTM = new Set(("8NTV.mx,ADN40.mx,AMXNoticias.mx,AlcanceTV.mx,Ant
 
 const VERIFIED_IPTVWEB = new Set("AztecaDeportesNetwork.mx,AztecaInternacional.mx,LasEstrellasLatinAmerica.mx,MariaVision.mx,TeleHit.mx".split(","));
 
-// Premium linear channels verified 2026-12-06 (no 24/7 loop feeds).
+// Premium linear channels in Spanish/LatAm feeds only (no 24/7 loops, no English feeds).
 const PREMIUM_WSTM = [
   { id: "HBOLatinAmerica.us", name: "HBO Latin America" },
   { id: "HBO2LatinAmerica.us", name: "HBO 2 Latin America" },
   { id: "HBOFamilyLatinAmerica.us", name: "HBO Family Latin America" },
   { id: "WarnerChannel.us", name: "Warner Channel" },
-  { id: "StarChannel.cl", name: "Star Channel", es: true },
-  { id: "StarChannel.gr", name: "Star Channel International" },
   { id: "AXNLatinAmerica.us", name: "AXN Latin America" },
   { id: "AMCSeriesLatinAmerica.us", name: "AMC Series Latin America" },
-  { id: "IFC.us", name: "IFC", es: true },
-  { id: "HBO.cz", name: "HBO Europa" },
-  { id: "HBO2.cz", name: "HBO 2 Europa" },
-  { id: "HBO3.cz", name: "HBO 3 Europa" },
-  { id: "Cinemax.us", name: "Cinemax" },
-  { id: "CinemaxLatinAmerica.us", name: "Cinemax Latin America", es: true },
-  { id: "ComedyCentralLatinAmerica.us", name: "Comedy Central Latin America", es: true },
-  { id: "SonyChannel.ar", name: "Sony Channel", es: true },
-  { id: "ParamountNetwork.us", name: "Paramount Network" },
   { id: "StudioUniversalLatinAmerica.us", name: "Studio Universal Latin America", es: true },
   { id: "UniversalTVLatinAmerica.us", name: "Universal TV Latin America" },
-  { id: "Starz.us", name: "Starz" },
-  { id: "StarzComedy.us", name: "Starz Comedy" },
-  { id: "StarzKidsFamily.us", name: "Starz Kids & Family" },
   { id: "DiscoveryChannelLatinAmerica.us", name: "Discovery Channel Latin America" },
   { id: "InvestigationDiscoveryLatinAmerica.us", name: "Investigation Discovery Latin America" },
 ];
 
-const EXTRA_WSTM = [
-  { id: "Cinemax.cz", name: "Cinemax" },
-  { id: "Cinemax2.cz", name: "Cinemax 2" },
-  { id: "CinemaxClassics.us", name: "Cinemax Classics" },
-  { id: "CinemaxHits.us", name: "Cinemax Hits" },
-  { id: "CinemaxLatinAmerica.us", name: "Cinemax Latin America" },
-];
+const EXTRA_WSTM = [];
 
 async function fetchText(url, referer) {
   const headers = { "User-Agent": UA, "Accept-Language": "es-MX,es;q=0.9,en;q=0.7" };
@@ -62,6 +43,18 @@ async function fetchJson(url) {
   } catch (e) {
     return JSON.parse(r.text());
   }
+}
+
+const DATA_URL = "https://raw.githubusercontent.com/noennn/tv-kino-plugin/main/data.json";
+let dataCache = null;
+async function loadData() {
+  if (dataCache) return dataCache;
+  try {
+    dataCache = await fetchJson(DATA_URL);
+  } catch (e) {
+    dataCache = { logos: {}, direct: [] };
+  }
+  return dataCache;
 }
 
 function unescapeHtml(s) {
@@ -90,20 +83,22 @@ function findM3u8(html) {
   return "";
 }
 
-function wstmItem(ch) {
+function wstmItem(ch, logos) {
   if (!ch || !ch.id || !ch.name) return null;
-  return {
+  const item = {
     id: "wstm-" + String(ch.id).replace(/[^A-Za-z0-9._-]+/g, "-").slice(0, 100),
     ref: "wstm:" + ch.id,
     title: String(ch.name).trim(),
     kind: "live",
   };
+  if (logos && logos[ch.id]) item.poster = logos[ch.id];
+  return item;
 }
 
-async function wstmByCountry(country) {
+async function wstmByCountry(country, logos) {
   const data = await fetchJson(WSTM_API + "channelsbycountry?country=" + encodeURIComponent(country));
   const list = Array.isArray(data) ? data : [];
-  return list.map(wstmItem).filter(Boolean);
+  return list.map((ch) => wstmItem(ch, logos)).filter(Boolean);
 }
 
 async function iptvwebMxItems(slugSet) {
@@ -134,19 +129,38 @@ async function iptvwebMxItems(slugSet) {
   return items;
 }
 
-function wstmRefItem(id, name, es) {
-  return { id: "wstm-" + String(id).replace(/[^A-Za-z0-9._-]+/g, "-"), ref: "wstm:" + id, title: es ? name + " · Español" : name, kind: "live" };
+function wstmRefItem(id, name, es, logos) {
+  const item = { id: "wstm-" + String(id).replace(/[^A-Za-z0-9._-]+/g, "-"), ref: "wstm:" + id, title: es ? name + " · Español" : name, kind: "live" };
+  if (logos && logos[id]) item.poster = logos[id];
+  return item;
+}
+
+function directItems(data) {
+  const logos = (data && data.logos) || {};
+  return ((data && data.direct) || []).map((d, i) => {
+    const item = { id: "direct-" + i, ref: "direct:" + i, title: d.es ? d.title + " · Español" : d.title, kind: "live" };
+    if (logos[d.id]) item.poster = logos[d.id];
+    return item;
+  });
 }
 
 async function buildVerifiedItems() {
-  const items = [...CURATED];
+  const data = await loadData();
+  const logos = data.logos || {};
+  const items = CURATED.map((c) => {
+    const key = c.ref.startsWith("wstm:") ? c.ref.slice(5) : "Canal5.mx";
+    return logos[key] ? { ...c, poster: logos[key] } : c;
+  });
   const seenRefs = new Set(items.map((x) => x.ref));
   for (const ex of PREMIUM_WSTM) {
-    const it = wstmRefItem(ex.id, ex.name, ex.es);
+    const it = wstmRefItem(ex.id, ex.name, ex.es, logos);
     if (!seenRefs.has(it.ref)) { items.push(it); seenRefs.add(it.ref); }
   }
   for (const ex of EXTRA_WSTM) {
-    const it = wstmRefItem(ex.id, ex.name);
+    const it = wstmRefItem(ex.id, ex.name, ex.es, logos);
+    if (!seenRefs.has(it.ref)) { items.push(it); seenRefs.add(it.ref); }
+  }
+  for (const it of directItems(data)) {
     if (!seenRefs.has(it.ref)) { items.push(it); seenRefs.add(it.ref); }
   }
   try {
@@ -154,7 +168,7 @@ async function buildVerifiedItems() {
     const list = Array.isArray(mx) ? mx : [];
     for (const ch of list) {
       if (!ch || !VERIFIED_WSTM.has(ch.id)) continue;
-      const item = wstmItem(ch);
+      const item = wstmItem(ch, logos);
       if (item) items.push(item);
     }
   } catch (e) {}
@@ -172,7 +186,9 @@ export async function home() {
 
 function toLiveItem(item, i) {
   const slug = String(item.title || "canal").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-  return { id: "ch" + i + "-" + (slug || "canal"), title: item.title, ref: item.ref };
+  const out = { id: "ch" + i + "-" + (slug || "canal"), title: item.title, ref: item.ref };
+  if (item.poster) out.poster = item.poster;
+  return out;
 }
 
 export async function liveCategories() {
@@ -187,7 +203,12 @@ export async function liveChannels(arg) {
   const cursor = (arg && arg.cursor) || "0";
   let all;
   if (categoryId === "premium") {
-    all = PREMIUM_WSTM.map((ex) => wstmRefItem(ex.id, ex.name, ex.es));
+    const data = await loadData();
+    const logos = data.logos || {};
+    all = [
+      ...PREMIUM_WSTM.map((ex) => wstmRefItem(ex.id, ex.name, ex.es, logos)),
+      ...directItems(data),
+    ];
   } else {
     all = await buildVerifiedItems();
   }
@@ -224,8 +245,9 @@ export async function search(query) {
   try {
     const data = await fetchJson(WSTM_API + "channelsbyname?filter=" + encodeURIComponent(term));
     const list = Array.isArray(data) ? data : data && data.data ? data.data : [];
+    const logos = (await loadData()).logos || {};
     for (const ch of list) {
-      const item = wstmItem(ch);
+      const item = wstmItem(ch, logos);
       if (item && !out.some((x) => x.ref === item.ref)) out.push(item);
       if (out.length >= 60) break;
     }
@@ -307,6 +329,14 @@ export async function resolve(ref) {
   if (r.startsWith("tvlibre:")) return await resolveTvlibre(r.slice(8));
   if (r.startsWith("iptvweb:")) return await resolveIptvweb(r.slice(8));
   if (r.startsWith("freetv:")) return await resolveFreetv(r.slice(7));
+  if (r.startsWith("direct:")) {
+    const data = await loadData();
+    const d = (data.direct || [])[parseInt(r.slice(7), 10)];
+    if (!d || !d.url) throw kino.error("unavailable", "sin stream directo");
+    const headers = { "User-Agent": d.user_agent || UA };
+    if (d.referrer) headers["Referer"] = d.referrer;
+    return { url: d.url, mime: "application/vnd.apple.mpegurl", headers, label: d.title };
+  }
   if (r.startsWith("livetv:")) return await resolveGeneric(r.slice(7));
   if (r.startsWith("generic:")) return await resolveGeneric(r.slice(8));
   const html = await fetchText(r);
