@@ -187,7 +187,7 @@ export async function home() {
 function toLiveItem(item, i) {
   const slug = String(item.title || "canal").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
   const out = { id: "ch" + i + "-" + (slug || "canal"), title: item.title, ref: item.ref };
-  if (item.poster) out.poster = item.poster;
+  if (item.poster) out.logo = item.poster;
   return out;
 }
 
